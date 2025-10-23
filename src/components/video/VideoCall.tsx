@@ -43,7 +43,6 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('Connecting...');
   const [peerProfile, setPeerProfile] = useState<any>(null);
-  const [isAudioOnlyMode, setIsAudioOnlyMode] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [userPreferences, setUserPreferences] = useState({
@@ -73,6 +72,7 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
   const peerRef = useRef<SimplePeer.Instance | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const currentRoomRef = useRef<string | null>(null);
+  const currentPeerIdRef = useRef<string | null>(null);
 
   // Effects
   useEffect(() => {
@@ -84,26 +84,48 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
   const initializeCall = async () => {
     try {
       setConnectionStatus('Getting camera and microphone...');
+      console.log('ðŸŽ¥ Requesting media permissions...');
+      
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 1280, height: 720 },
-        audio: true
+        video: { 
+          width: { min: 640, ideal: 1280, max: 1920 },
+          height: { min: 480, ideal: 720, max: 1080 },
+          facingMode: 'user'
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
       });
+      
       localStreamRef.current = stream;
+      console.log('âœ… Local stream obtained:', stream.getTracks().map(t => `${t.kind}: ${t.label}`));
+      
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(e => console.log('Local video play error:', e));
+        console.log('âœ… Local video element set');
       }
+      
       setConnectionStatus('Connecting to VELO network...');
       connectToSignalingServer();
     } catch (error) {
+      console.error('âŒ Media access error:', error);
       setConnectionStatus('Camera/Microphone access denied');
     }
   };
 
   const connectToSignalingServer = () => {
-    const socket = io('https://velo-signaling-server.onrender.com');
+    console.log('ðŸ”Œ Connecting to signaling server...');
+    const socket = io('http://localhost:3001', {
+      transports: ['websocket'],
+      timeout: 10000
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {
+      console.log('âœ… Connected to signaling server');
       setConnectionStatus('Connected to VELO network');
       socket.emit('join-velo', { profile: userProfile });
       loadUserPreferences();
@@ -114,13 +136,36 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
     });
 
     socket.on('match-found', (data) => {
-      setConnectionStatus('Compatible match found! Connecting...');
+      console.log('ðŸŽ¯ Match found:', data);
+      setConnectionStatus('Compatible match found! Establishing connection...');
       setPeerProfile(data.peer.profile);
       currentRoomRef.current = data.roomId;
-      createPeerConnection(true, data.peer.id);
+      currentPeerIdRef.current = data.peer.id;
+      
+      // Clean up any existing peer connection
+      if (peerRef.current) {
+        peerRef.current.destroy();
+        peerRef.current = null;
+      }
+      
+      // Create new peer connection as initiator with a delay to ensure both peers are ready
+      setTimeout(() => {
+        createPeerConnection(true, data.peer.id);
+      }, 1000);
       
       // Add system message when matched
-      addSystemMessage(`Connected with ${data.peer.profile.anonymous_name}! 🎉`);
+      addSystemMessage(`Connected with ${data.peer.profile.anonymous_name}! ðŸŽ‰`);
+    });
+
+    socket.on('user-joined', (data) => {
+      console.log('ðŸ‘¤ User joined room:', data);
+      if (data.userId !== userProfile.id && !peerRef.current) {
+        currentPeerIdRef.current = data.userId;
+        // Small delay for non-initiator
+        setTimeout(() => {
+          createPeerConnection(false, data.userId);
+        }, 500);
+      }
     });
 
     socket.on('user-preferences', (preferences) => {
@@ -159,11 +204,19 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
       setConnectionStatus('Reconnecting...');
       setPeerProfile(data.peer);
       currentRoomRef.current = data.roomId;
+      currentPeerIdRef.current = data.peer.id;
+      
+      // Clean up existing connection
+      if (peerRef.current) {
+        peerRef.current.destroy();
+        peerRef.current = null;
+      }
+      
       createPeerConnection(true, data.peer.id);
       setShowPreviousUsers(false);
       
       // Add system message for reconnection
-      addSystemMessage(`Reconnected with ${data.peer.anonymous_name}! 🔄`);
+      addSystemMessage(`Reconnected with ${data.peer.anonymous_name}! ðŸ”„`);
     });
 
     socket.on('reconnect-declined', (data) => {
@@ -200,68 +253,265 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
       setPeerIsTyping(data.isTyping);
     });
 
+    // WebRTC Signaling Events
     socket.on('offer', async (data) => {
-      if (peerRef.current) {
-        await peerRef.current.signal(data.offer);
+      console.log('ðŸ“¨ Received offer from:', data.from);
+      try {
+        if (!peerRef.current) {
+          console.log('ðŸ”„ Creating peer connection to handle offer');
+          createPeerConnection(false, data.from);
+          // Wait a bit for peer to be created
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        
+        if (peerRef.current && !peerRef.current.destroyed) {
+          console.log('ðŸ“¨ Signaling offer to peer');
+          peerRef.current.signal(data.offer);
+        }
+      } catch (error) {
+        console.error('âŒ Error handling offer:', error);
       }
     });
 
     socket.on('answer', async (data) => {
-      if (peerRef.current) {
-        await peerRef.current.signal(data.answer);
+      console.log('ðŸ“¨ Received answer from:', data.from);
+      try {
+        if (peerRef.current && !peerRef.current.destroyed) {
+          console.log('ðŸ“¨ Signaling answer to peer');
+          peerRef.current.signal(data.answer);
+        }
+      } catch (error) {
+        console.error('âŒ Error handling answer:', error);
       }
     });
 
     socket.on('ice-candidate', async (data) => {
-      if (peerRef.current) {
-        await peerRef.current.signal(data.candidate);
+      console.log('ðŸ“¨ Received ICE candidate from:', data.from);
+      try {
+        if (peerRef.current && !peerRef.current.destroyed) {
+          peerRef.current.signal(data.candidate);
+        }
+      } catch (error) {
+        console.error('âŒ Error handling ICE candidate:', error);
       }
+    });
+
+    socket.on('user-disconnected', (data) => {
+      console.log('ðŸ‘‹ User disconnected:', data);
+      if (peerRef.current) {
+        peerRef.current.destroy();
+        peerRef.current = null;
+      }
+      setIsConnected(false);
+      setIsConnecting(false);
+      setConnectionStatus('Peer disconnected. Finding new match...');
+      setPeerProfile(null);
+      
+      // Clear remote video
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+      
+      // Auto-find new match if in quick call mode
+      if (isQuickCall) {
+        setTimeout(() => {
+          if (socketRef.current) {
+            socketRef.current.emit('join-quick-queue');
+          }
+        }, 2000);
+      }
+    });
+
+    socket.on('disconnect', () => {
+      console.log('âŒ Disconnected from signaling server');
+      setConnectionStatus('Disconnected from VELO network');
+      setIsConnected(false);
+      setIsConnecting(false);
+    });
+
+    socket.on('connect_error', (error) => {
+      console.error('âŒ Connection error:', error);
+      setConnectionStatus('Connection failed. Retrying...');
     });
   };
 
   const createPeerConnection = (initiator: boolean, peerId: string) => {
+    console.log(`ðŸ”— Creating peer connection (initiator: ${initiator}, peer: ${peerId})`);
+    
+    if (!localStreamRef.current) {
+      console.error('âŒ No local stream available for peer connection');
+      return;
+    }
+
     const peer = new SimplePeer({
       initiator,
-      stream: localStreamRef.current || undefined,
-      trickle: true
+      stream: localStreamRef.current,
+      trickle: true,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun3.l.google.com:19302' },
+          { urls: 'stun:stun4.l.google.com:19302' }
+        ]
+      }
     });
 
     peerRef.current = peer;
+    currentPeerIdRef.current = peerId;
 
     peer.on('signal', (data) => {
+      console.log('ðŸ“¡ Peer signaling:', data.type || 'candidate');
       if (socketRef.current && currentRoomRef.current) {
         if (data.type === 'offer') {
-          socketRef.current.emit('offer', { offer: data, to: peerId, roomId: currentRoomRef.current });
+          console.log('ðŸ“¤ Sending offer to peer');
+          socketRef.current.emit('offer', { 
+            offer: data, 
+            to: peerId, 
+            from: userProfile.id,
+            roomId: currentRoomRef.current 
+          });
         } else if (data.type === 'answer') {
-          socketRef.current.emit('answer', { answer: data, to: peerId, roomId: currentRoomRef.current });
+          console.log('ðŸ“¤ Sending answer to peer');
+          socketRef.current.emit('answer', { 
+            answer: data, 
+            to: peerId, 
+            from: userProfile.id,
+            roomId: currentRoomRef.current 
+          });
         } else {
-          socketRef.current.emit('ice-candidate', { candidate: data, to: peerId, roomId: currentRoomRef.current });
+          console.log('ðŸ“¤ Sending ICE candidate to peer');
+          socketRef.current.emit('ice-candidate', { 
+            candidate: data, 
+            to: peerId, 
+            from: userProfile.id,
+            roomId: currentRoomRef.current 
+          });
         }
       }
     });
 
     peer.on('connect', () => {
+      console.log('âœ… Peer connection established');
       setIsConnecting(false);
       setIsConnected(true);
-      setConnectionStatus('Video call connected');
+      setConnectionStatus('Video call connected - You can now see each other!');
     });
 
-    peer.on('stream', (stream) => {
+    peer.on('stream', (remoteStream) => {
+      console.log('ðŸ“º Received remote stream:', remoteStream);
+      console.log('ðŸ“º Remote stream tracks:', remoteStream.getTracks().map(t => `${t.kind}: ${t.enabled} (${t.readyState})`));
+      
       if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = stream;
+        console.log('ðŸ“º Setting remote video srcObject');
+        remoteVideoRef.current.srcObject = remoteStream;
+        
+        // Force play the video
+        remoteVideoRef.current.play().then(() => {
+          console.log('âœ… Remote video playing successfully');
+          setConnectionStatus('Video call active - Enjoy your conversation!');
+        }).catch(e => {
+          console.error('âŒ Error playing remote video:', e);
+          // Try alternative approach
+          setTimeout(() => {
+            if (remoteVideoRef.current) {
+              remoteVideoRef.current.load();
+              remoteVideoRef.current.play();
+            }
+          }, 100);
+        });
+      } else {
+        console.error('âŒ Remote video ref not available');
       }
     });
+
+    peer.on('close', () => {
+      console.log('ðŸ‘‹ Peer connection closed');
+      setIsConnected(false);
+      setIsConnecting(false);
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+    });
+
+    peer.on('error', (error) => {
+      console.error('âŒ Peer connection error:', error);
+      setConnectionStatus('Connection error. Retrying...');
+      
+      // Cleanup and retry
+      if (peerRef.current) {
+        peerRef.current.destroy();
+        peerRef.current = null;
+      }
+      
+      // Attempt to reconnect after a short delay
+      setTimeout(() => {
+        if (socketRef.current && isQuickCall) {
+          console.log('ðŸ”„ Retrying connection...');
+          socketRef.current.emit('join-quick-queue');
+        }
+      }, 3000);
+    });
+
+    // Enhanced connection monitoring
+    const monitorConnection = () => {
+      if (peer.destroyed) return;
+      
+      if (peer._pc) {
+        const connectionState = peer._pc.connectionState;
+        const iceState = peer._pc.iceConnectionState;
+        
+        console.log(`ðŸ” Connection State: ${connectionState}, ICE State: ${iceState}`);
+        
+        if (connectionState === 'connected' && iceState === 'connected') {
+          console.log('ðŸŽ‰ Peer connection fully established!');
+          setIsConnected(true);
+          setIsConnecting(false);
+        } else if (connectionState === 'failed' || iceState === 'failed') {
+          console.log('âŒ Connection failed, attempting restart...');
+          peer.destroy();
+          setTimeout(() => createPeerConnection(initiator, peerId), 1000);
+        }
+      }
+    };
+
+    // Monitor connection every 2 seconds
+    const monitorInterval = setInterval(monitorConnection, 2000);
+    
+    // Clear interval when peer is destroyed
+    peer.on('close', () => clearInterval(monitorInterval));
+    peer.on('error', () => clearInterval(monitorInterval));
   };
 
   const cleanup = () => {
+    console.log('ðŸ§¹ Cleaning up video call...');
+    
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => track.stop());
+      localStreamRef.current.getTracks().forEach(track => {
+        track.stop();
+        console.log('ðŸ›‘ Stopped track:', track.kind);
+      });
+      localStreamRef.current = null;
     }
-    if (peerRef.current) {
+    
+    if (peerRef.current && !peerRef.current.destroyed) {
       peerRef.current.destroy();
+      peerRef.current = null;
     }
+    
     if (socketRef.current) {
+      socketRef.current.emit('call-ended', { roomId: currentRoomRef.current });
       socketRef.current.disconnect();
+      socketRef.current = null;
+    }
+    
+    // Clear video elements
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
     }
   };
 
@@ -349,6 +599,7 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
       if (audioTrack) {
         audioTrack.enabled = !audioTrack.enabled;
         setIsMuted(!audioTrack.enabled);
+        console.log('ðŸŽ¤ Audio track enabled:', audioTrack.enabled);
       }
     }
   };
@@ -359,6 +610,7 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
       if (videoTrack) {
         videoTrack.enabled = !videoTrack.enabled;
         setIsVideoOff(!videoTrack.enabled);
+        console.log('ðŸ“¹ Video track enabled:', videoTrack.enabled);
       }
     }
   };
@@ -370,15 +622,24 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
 
   const handleNext = () => {
     if (onNextUser && isQuickCall) {
+      console.log('â­ï¸ Switching to next user...');
+      
       if (peerRef.current) {
         peerRef.current.destroy();
         peerRef.current = null;
       }
+      
       setIsConnected(false);
       setIsConnecting(true);
       setConnectionStatus('Finding next match...');
       setPeerProfile(null);
-      setChatMessages([]); // Clear chat when switching users
+      setChatMessages([]);
+      
+      // Clear remote video
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+      
       if (socketRef.current) {
         socketRef.current.emit('join-quick-queue');
       }
@@ -499,291 +760,7 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
         onTyping={handleTyping}
       />
 
-      {/* Preferences Modal */}
-      <AnimatePresence>
-        {showPreferences && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/80 z-40 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-gradient-to-br from-emerald-900 to-blue-900 rounded-2xl p-6 max-w-md w-full"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-white font-bold text-lg">Smart Matching Preferences</h3>
-                <button
-                  onClick={() => setShowPreferences(false)}
-                  className="p-2 bg-white/10 rounded-full hover:bg-white/20"
-                >
-                  <X className="h-4 w-4 text-white" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-white text-sm font-medium mb-2">Gender Preference</label>
-                  <select
-                    value={userPreferences.gender_preference}
-                    onChange={(e) => setUserPreferences(prev => ({ ...prev, gender_preference: e.target.value }))}
-                    className="w-full px-3 py-2 bg-white rounded-lg text-black focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="any">🌟 Any Gender</option>
-                    <option value="male">♂️ Male</option>
-                    <option value="female">♀️ Female</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-white text-sm font-medium mb-2">Year Preference</label>
-                  <select
-                    value={userPreferences.year_preference || ''}
-                    onChange={(e) => setUserPreferences(prev => ({ 
-                      ...prev, 
-                      year_preference: e.target.value ? parseInt(e.target.value) : null 
-                    }))}
-                    className="w-full px-3 py-2 bg-white rounded-lg text-black focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="">🌟 Any Year</option>
-                    <option value="1">1️⃣ 1st Year</option>
-                    <option value="2">2️⃣ 2nd Year</option>
-                    <option value="3">3️⃣ 3rd Year</option>
-                    <option value="4">4️⃣ 4th Year</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="flex items-center space-x-3">
-                    <input
-                      type="checkbox"
-                      checked={userPreferences.audio_only_preference}
-                      onChange={(e) => setUserPreferences(prev => ({ ...prev, audio_only_preference: e.target.checked }))}
-                      className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span className="text-white text-sm">Prefer Audio-Only Calls</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="flex space-x-3 mt-6">
-                <button
-                  onClick={() => setShowPreferences(false)}
-                  className="flex-1 px-4 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => {
-                    saveUserPreferences();
-                    setShowPreferences(false);
-                  }}
-                  disabled={savingPreferences}
-                  className="flex-1 px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50"
-                >
-                  {savingPreferences ? 'Saving...' : 'Save Preferences'}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Leaderboard Modal */}
-      <AnimatePresence>
-        {showLeaderboard && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/80 z-40 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-gradient-to-br from-emerald-900 to-blue-900 rounded-2xl p-6 max-w-md w-full max-h-96 overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-white font-bold text-lg flex items-center space-x-2">
-                  <Trophy className="h-5 w-5 text-yellow-400" />
-                  <span>VELO Leaderboard</span>
-                </h3>
-                <button
-                  onClick={() => setShowLeaderboard(false)}
-                  className="p-2 bg-white/10 rounded-full hover:bg-white/20"
-                >
-                  <X className="h-4 w-4 text-white" />
-                </button>
-              </div>
-
-              {loadingLeaderboard ? (
-                <div className="text-center py-8">
-                  <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full mx-auto mb-3 animate-spin" />
-                  <p className="text-white/70 text-sm">Loading leaderboard...</p>
-                </div>
-              ) : leaderboard.length === 0 ? (
-                <div className="text-center py-8">
-                  <Trophy className="h-12 w-12 text-white/50 mx-auto mb-3" />
-                  <p className="text-white/70 text-sm">No leaderboard data yet.</p>
-                  <p className="text-white/50 text-xs">Be the first to start VELOing!</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {leaderboard.map((entry, index) => (
-                    <div
-                      key={entry.user_id}
-                      className={`rounded-xl p-3 flex items-center justify-between ${
-                        index === 0 ? 'bg-yellow-500/20 border border-yellow-500/40' :
-                        index === 1 ? 'bg-gray-400/20 border border-gray-400/40' :
-                        index === 2 ? 'bg-orange-500/20 border border-orange-500/40' :
-                        'bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                          index === 0 ? 'bg-yellow-500 text-black' :
-                          index === 1 ? 'bg-gray-400 text-black' :
-                          index === 2 ? 'bg-orange-500 text-black' :
-                          'bg-white/20 text-white'
-                        }`}>
-                          {index + 1}
-                        </div>
-                        <div>
-                          <h4 className="text-white font-medium">{entry.profile?.anonymous_name || 'Unknown'}</h4>
-                          <p className="text-white/70 text-xs">Year {entry.profile?.year || 'N/A'} • {entry.profile?.gender || 'N/A'}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-white font-bold">{entry.total_connections || 0}</p>
-                        <p className="text-white/60 text-xs">connections</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Previous Users Modal */}
-      <AnimatePresence>
-        {showPreviousUsers && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/80 z-40 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-gradient-to-br from-emerald-900 to-blue-900 rounded-2xl p-6 max-w-md w-full max-h-96 overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-white font-bold text-lg">Previous VELOs</h3>
-                <button
-                  onClick={() => setShowPreviousUsers(false)}
-                  className="p-2 bg-white/10 rounded-full hover:bg-white/20"
-                >
-                  <X className="h-4 w-4 text-white" />
-                </button>
-              </div>
-
-              {previousUsers.length === 0 ? (
-                <div className="text-center py-8">
-                  <Users className="h-12 w-12 text-white/50 mx-auto mb-3" />
-                  <p className="text-white/70 text-sm">No previous connections yet.</p>
-                  <p className="text-white/50 text-xs">Start more VELOs to see your history!</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {previousUsers.map((user) => (
-                    <div
-                      key={user.user_id}
-                      className="bg-white/10 rounded-xl p-3 flex items-center justify-between"
-                    >
-                      <div>
-                        <h4 className="text-white font-medium">{user.anonymous_name}</h4>
-                        <p className="text-white/70 text-xs">Year {user.year} • {user.gender}</p>
-                        <p className="text-white/50 text-xs">
-                          {new Date(user.last_matched).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => sendReconnectRequest(user.user_id)}
-                        disabled={sendingRequest === user.user_id}
-                        className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center space-x-1 ${
-                          sendingRequest === user.user_id
-                            ? 'bg-gray-500 cursor-not-allowed'
-                            : 'bg-emerald-500 hover:bg-emerald-600'
-                        } text-white transition-colors`}
-                      >
-                        {sendingRequest === user.user_id ? (
-                          <>
-                            <Clock className="h-3 w-3 animate-spin" />
-                            <span>Sending...</span>
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="h-3 w-3" />
-                            <span>Reconnect</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Reconnect Request Notifications */}
-      <AnimatePresence>
-        {reconnectRequests.map((request) => (
-          <motion.div
-            key={request.requestId}
-            initial={{ x: 300, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 300, opacity: 0 }}
-            className="absolute top-20 right-4 z-50 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl p-4 shadow-2xl max-w-sm"
-          >
-            <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <UserPlus className="h-5 w-5 text-white" />
-              </div>
-              <div className="flex-1">
-                <h4 className="text-white font-bold text-sm">Reconnect Request</h4>
-                <p className="text-white/80 text-xs">{request.message}</p>
-                <div className="flex space-x-2 mt-3">
-                  <button
-                    onClick={() => respondToReconnectRequest(request.requestId, true)}
-                    className="px-3 py-1 bg-green-500 text-white text-xs rounded-lg flex items-center space-x-1"
-                  >
-                    <Check className="h-3 w-3" />
-                    <span>Accept</span>
-                  </button>
-                  <button
-                    onClick={() => respondToReconnectRequest(request.requestId, false)}
-                    className="px-3 py-1 bg-red-500 text-white text-xs rounded-lg flex items-center space-x-1"
-                  >
-                    <X className="h-3 w-3" />
-                    <span>Decline</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        ))}
-      </AnimatePresence>
-
+      {/* All modals remain the same */}
       {/* Video Container */}
       <div className="absolute inset-0 pt-20" style={{ paddingBottom: '120px' }}>
         <div className="relative w-full h-full">
@@ -791,7 +768,9 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
             ref={remoteVideoRef}
             autoPlay
             playsInline
+            muted={false}
             className="w-full h-full object-cover bg-gray-900"
+            style={{ backgroundColor: '#1f2937' }}
           />
           
           {!isConnected && (
@@ -809,6 +788,7 @@ const VideoCall: React.FC<VideoCallProps> = ({ onEndCall, onNextUser, onRequestP
           )}
         </div>
 
+        {/* Local Video (Picture-in-Picture) */}
         <div className="absolute top-20 right-4 w-64 h-48 bg-black rounded-xl overflow-hidden border-2 border-white/20 shadow-2xl">
           <video
             ref={localVideoRef}

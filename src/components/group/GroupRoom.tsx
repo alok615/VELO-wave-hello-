@@ -139,7 +139,7 @@ const GroupRoom: React.FC<GroupRoomProps> = ({ userProfile, onLeaveRoom, darkMod
       console.log('🔌 Connecting to VELO signaling server (port 3001)...');
       setConnectionStatus('connecting');
       
-      const socket = io('https://velo-signaling-server.onrender.com', {
+      const socket = io('http://localhost:3001', {
         transports: ['websocket', 'polling'],
         autoConnect: true,
         reconnection: true,

@@ -13,7 +13,7 @@ import WaveCoins from '@/components/WaveCoins';
 import VideoCall from '@/components/video/VideoCall';
 import RoomManager from '@/components/video/RoomManager';
 import { supabase } from '@/lib/supabase';
-import { Video, Users, Sparkles, Globe, Zap, Play, MessageCircle, Heart, Star, Moon, Sun, Trophy, Crown, Bell, Settings, Coins } from 'lucide-react';
+import { Video, Users, Sparkles, Globe, Zap, Play, MessageCircle, Heart, Star, Moon, Sun, Trophy, Crown, Bell, Settings, Coins, MoreHorizontal, ArrowLeft } from 'lucide-react';
 
 // VELO Logo Component
 const VeloLogo = ({ size = 8 }) => (
@@ -59,7 +59,8 @@ function AppContent() {
   // Dark Mode State
   const [darkMode, setDarkMode] = useState(false);
   
-  // UPDATED: Added 'wavecoins' and 'ngl' features
+  // UPDATED: Added 'options' page state
+  const [currentPage, setCurrentPage] = useState<'main' | 'options'>('main');
   const [currentFeature, setCurrentFeature] = useState<'dashboard' | 'grouprooms' | 'ngl' | 'wavecoins' | 'quickvelo' | 'roommanager'>('dashboard');
   
   // Video Chat State
@@ -173,19 +174,6 @@ function AppContent() {
   const toggleDarkMode = () => {
     setDarkMode(!darkMode);
     info('Theme Changed', `Switched to ${darkMode ? 'Light' : 'Dark'} mode! ${darkMode ? '☀️' : '🌙'}`);
-  };
-
-  // Test Toast Function
-  const testToast = () => {
-    const toasts = [
-      () => success('Success!', 'This is a success message! ✅'),
-      () => showError('Error!', 'This is an error message! ❌'),
-      () => info('Info!', 'This is an info message! ℹ️'),
-      () => warning('Warning!', 'This is a warning message! ⚠️')
-    ];
-    
-    const randomToast = toasts[Math.floor(Math.random() * toasts.length)];
-    randomToast();
   };
 
   // handleOnboardingComplete
@@ -319,7 +307,7 @@ function AppContent() {
     }
   };
 
-  console.log('https://velo-signaling-server.onrender.com');
+  console.log('http://localhost:3001');
   console.log('Loading:', loading);
   console.log('ShowOnboarding:', showOnboarding);
   console.log('User exists:', !!user);
@@ -369,7 +357,10 @@ function AppContent() {
     return (
       <GroupRoom
         userProfile={user!}
-        onLeaveRoom={() => setCurrentFeature('dashboard')}
+        onLeaveRoom={() => {
+          setCurrentFeature('dashboard');
+          setCurrentPage('main');
+        }}
         darkMode={darkMode}
       />
     );
@@ -380,7 +371,10 @@ function AppContent() {
     return (
       <NGLMode
         userProfile={user!}
-        onBack={() => setCurrentFeature('dashboard')}
+        onBack={() => {
+          setCurrentFeature('dashboard');
+          setCurrentPage('main');
+        }}
         darkMode={darkMode}
       />
     );
@@ -424,7 +418,228 @@ function AppContent() {
   const userAchievements = getUserAchievements(userStats);
   const userRank = getUserRank(userStats.totalConnections);
 
-  // Main Dashboard for authenticated users
+  // UPDATED: Options Page
+  if (currentPage === 'options') {
+    return (
+      <div className={`min-h-screen relative overflow-hidden transition-colors duration-300 ${
+        darkMode 
+          ? 'bg-gradient-to-br from-gray-900 via-gray-800 to-black' 
+          : 'bg-gradient-to-br from-emerald-900 via-blue-900 to-purple-900'
+      }`}>
+        {/* Animated Background Elements */}
+        <div className="absolute inset-0">
+          {[...Array(6)].map((_, i) => (
+            <motion.div
+              key={i}
+              animate={{ 
+                x: [0, 100 + i * 20, 0],
+                y: [0, -100 + i * 30, 0],
+                scale: [1, 1.2, 1],
+              }}
+              transition={{ 
+                duration: 15 + i * 5, 
+                repeat: Infinity, 
+                ease: "easeInOut",
+                delay: i * 2
+              }}
+              className={`absolute w-32 h-32 bg-gradient-to-r ${
+                darkMode 
+                  ? (i % 3 === 0 ? 'from-gray-500/10 to-gray-600/10' :
+                     i % 3 === 1 ? 'from-gray-600/10 to-gray-700/10' :
+                     'from-gray-700/10 to-gray-500/10')
+                  : (i % 3 === 0 ? 'from-emerald-500/10 to-blue-500/10' :
+                     i % 3 === 1 ? 'from-blue-500/10 to-purple-500/10' :
+                     'from-purple-500/10 to-emerald-500/10')
+              } rounded-full blur-xl`}
+              style={{
+                top: `${20 + i * 15}%`,
+                left: `${10 + i * 15}%`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Header with Dark Mode Toggle */}
+        <motion.header
+          initial={{ y: -20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="relative z-10 p-6 flex items-center justify-between"
+        >
+          <motion.button
+            onClick={() => setCurrentPage('main')}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            className={`p-3 rounded-full transition-colors shadow-lg ${
+              darkMode 
+                ? 'bg-gray-700/50 hover:bg-gray-600/50 text-gray-300 border border-gray-600/30' 
+                : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
+            }`}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </motion.button>
+
+          <VeloLogo size={6} />
+
+          <motion.button
+            onClick={toggleDarkMode}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            className={`p-3 rounded-full transition-colors shadow-lg ${
+              darkMode 
+                ? 'bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-400 border border-yellow-500/30' 
+                : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
+            }`}
+          >
+            {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </motion.button>
+        </motion.header>
+
+        {/* Options Content */}
+        <div className="relative z-10 container mx-auto px-6 py-12">
+          <motion.div
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.2 }}
+            className="text-center mb-12"
+          >
+            <h2 className="text-4xl md:text-6xl font-black text-white mb-4">
+              More <span className="bg-gradient-to-r from-emerald-400 via-blue-500 to-purple-600 bg-clip-text text-transparent">Options</span>
+            </h2>
+            <p className={`text-xl max-w-2xl mx-auto font-medium ${
+              darkMode ? 'text-gray-300' : 'text-gray-300'
+            }`}>
+              Choose your VELO experience
+            </p>
+          </motion.div>
+
+          {/* 3 Options Cards */}
+          <div className="grid md:grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            {/* Group Rooms Card */}
+            <motion.div
+              initial={{ x: -50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.4 }}
+              whileHover={{ 
+                scale: 1.05, 
+                rotateY: 5,
+                boxShadow: "0 25px 50px rgba(59, 130, 246, 0.3)"
+              }}
+              onClick={() => setCurrentFeature('grouprooms')}
+              className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
+                darkMode 
+                  ? 'bg-gray-800/30 border-gray-600/30' 
+                  : 'bg-white/15 border-white/30'
+              }`}
+            >
+              <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+              <div className="relative z-10">
+                <div className="flex items-center justify-center mb-6">
+                  <motion.div
+                    animate={{ rotate: [0, -15, 0] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                    className="w-20 h-20 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full flex items-center justify-center"
+                  >
+                    <Users className="h-10 w-10 text-white" />
+                  </motion.div>
+                </div>
+                <h3 className="text-2xl font-black text-white mb-4 text-center">Group Rooms</h3>
+                <p className={`mb-6 text-center ${
+                  darkMode ? 'text-gray-300' : 'text-gray-300'
+                }`}>
+                  Join topic-based rooms with multiple people
+                </p>
+                <div className="w-full py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-bold text-center transition-all shadow-lg">
+                  🏛️ Explore Groups
+                </div>
+              </div>
+            </motion.div>
+
+            {/* NGL Mode Card */}
+            <motion.div
+              initial={{ y: 50, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.6 }}
+              whileHover={{ 
+                scale: 1.05, 
+                rotateY: -5,
+                boxShadow: "0 25px 50px rgba(236, 72, 153, 0.3)"
+              }}
+              onClick={() => setCurrentFeature('ngl')}
+              className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
+                darkMode 
+                  ? 'bg-gray-800/30 border-gray-600/30' 
+                  : 'bg-white/15 border-white/30'
+              }`}
+            >
+              <div className="absolute inset-0 bg-gradient-to-br from-pink-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+              <div className="relative z-10">
+                <div className="flex items-center justify-center mb-6">
+                  <motion.div
+                    animate={{ rotate: [0, -10, 0] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                    className="w-20 h-20 bg-gradient-to-r from-pink-500 to-rose-600 rounded-full flex items-center justify-center"
+                  >
+                    <MessageCircle className="h-10 w-10 text-white" />
+                  </motion.div>
+                </div>
+                <h3 className="text-2xl font-black text-white mb-4 text-center">NGL Mode</h3>
+                <p className={`mb-6 text-center ${
+                  darkMode ? 'text-gray-300' : 'text-gray-300'
+                }`}>
+                  Send and receive anonymous questions & messages
+                </p>
+                <div className="w-full py-3 bg-gradient-to-r from-pink-500 to-rose-600 text-white rounded-xl font-bold text-center transition-all shadow-lg">
+                  💬 Ask Anonymously
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Private Rooms Card */}
+            <motion.div
+              initial={{ x: 50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.8 }}
+              whileHover={{ 
+                scale: 1.05, 
+                rotateY: 5,
+                boxShadow: "0 25px 50px rgba(16, 185, 129, 0.3)"
+              }}
+              onClick={showRoomOptions}
+              className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
+                darkMode 
+                  ? 'bg-gray-800/30 border-gray-600/30' 
+                  : 'bg-white/15 border-white/30'
+              }`}
+            >
+              <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+              <div className="relative z-10">
+                <div className="flex items-center justify-center mb-6">
+                  <motion.div
+                    whileHover={{ rotate: 360 }}
+                    transition={{ duration: 0.5 }}
+                    className="w-20 h-20 bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full flex items-center justify-center"
+                  >
+                    <Globe className="h-10 w-10 text-white" />
+                  </motion.div>
+                </div>
+                <h3 className="text-2xl font-black text-white mb-4 text-center">Private Rooms</h3>
+                <p className={`mb-6 text-center ${
+                  darkMode ? 'text-gray-300' : 'text-gray-300'
+                }`}>
+                  Create private rooms and invite friends for group video fun
+                </p>
+                <div className="w-full py-3 bg-gradient-to-r from-emerald-500 to-green-600 text-white rounded-xl font-bold text-center transition-all shadow-lg">
+                  🏠 Create Room
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // UPDATED: Main Dashboard - Simplified with Large Start VELOing Icon
   console.log('Rendering main dashboard for user:', user.anonymous_name);
   return (
     <div className={`min-h-screen relative overflow-hidden transition-colors duration-300 ${
@@ -434,7 +649,6 @@ function AppContent() {
     }`}>
       {/* Animated Background Elements */}
       <div className="absolute inset-0">
-        {/* Floating Orbs */}
         {[...Array(6)].map((_, i) => (
           <motion.div
             key={i}
@@ -466,7 +680,7 @@ function AppContent() {
         ))}
       </div>
 
-      {/* UPDATED: Header with Wave Coins, Dark Mode Toggle & Enhanced Badges */}
+      {/* Header with User Profile and Dark Mode Toggle */}
       <motion.header
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -474,38 +688,6 @@ function AppContent() {
       >
         <VeloLogo size={8} />
         <div className="flex items-center space-x-4">
-          {/* NEW: Wave Coins Button */}
-          <motion.button
-            onClick={() => setCurrentFeature('wavecoins')}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            className={`p-3 rounded-full transition-colors shadow-lg ${
-              darkMode 
-                ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 border border-amber-500/30' 
-                : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
-            }`}
-            title="Wave Coins - Virtual Currency"
-          >
-            <Coins className="h-5 w-5" />
-          </motion.button>
-
-          {/* Test Toast Button */}
-          <motion.button
-            onClick={testToast}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            className={`p-3 rounded-full transition-colors shadow-lg ${
-              darkMode 
-                ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 border border-purple-500/30' 
-                : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
-            }`}
-            title="Test Notifications"
-          >
-            <NotificationBadge count={notifications}>
-              <Bell className="h-5 w-5" />
-            </NotificationBadge>
-          </motion.button>
-
           {/* Dark Mode Toggle Button */}
           <motion.button
             onClick={toggleDarkMode}
@@ -521,7 +703,7 @@ function AppContent() {
             {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </motion.button>
 
-          {/* Enhanced User Profile with ALL Badges */}
+          {/* User Profile */}
           <motion.div 
             whileHover={{ scale: 1.05 }}
             className={`text-right backdrop-blur-sm rounded-lg p-4 border transition-colors ${
@@ -532,85 +714,73 @@ function AppContent() {
           >
             <div className="flex items-center space-x-3">
               <div className="text-right">
-                {/* Name and Status */}
                 <div className="flex items-center space-x-2 justify-end mb-1">
                   <p className="text-white font-bold text-lg">{user.anonymous_name}</p>
                   <StatusBadge status="online" />
                 </div>
-                
-                {/* Year, Gender and Rank */}
-                <div className="flex items-center space-x-2 justify-end mb-2">
-                  <p className={`text-sm font-medium ${
-                    darkMode ? 'text-blue-400' : 'text-emerald-400'
-                  }`}>Year {user.year} • {user.gender}</p>
-                  <RankBadge connections={userStats.totalConnections} showTitle={false} />
-                </div>
-                
-                {/* Achievement Badges */}
-                <div className="flex items-center space-x-1 justify-end flex-wrap gap-1">
-                  {userAchievements.slice(0, 3).map((achievement) => (
-                    <AchievementBadge 
-                      key={achievement} 
-                      achievement={achievement}
-                      unlocked={true}
-                    />
-                  ))}
-                  {userAchievements.length > 3 && (
-                    <Badge
-                      variant="solid"
-                      size="sm"
-                      color="bg-gray-500"
-                      title={`+${userAchievements.length - 3}`}
-                    />
-                  )}
-                  <Badge
-                    variant="solid"
-                    size="sm"
-                    color="bg-green-500"
-                    title="Beta Tester"
-                    icon={Trophy}
-                  />
-                </div>
+                <p className={`text-sm font-medium ${
+                  darkMode ? 'text-blue-400' : 'text-emerald-400'
+                }`}>Year {user.year} • {user.gender}</p>
               </div>
-              
               <motion.div
                 whileHover={{ scale: 1.1, rotate: 360 }}
                 transition={{ duration: 0.3 }}
-                className="w-12 h-12 bg-gradient-to-r from-emerald-500 to-blue-600 rounded-full flex items-center justify-center shadow-lg relative"
+                className="w-12 h-12 bg-gradient-to-r from-emerald-500 to-blue-600 rounded-full flex items-center justify-center shadow-lg"
               >
                 <Users className="h-6 w-6 text-white" />
-                {userStats.totalConnections > 0 && (
-                  <NotificationBadge count={userStats.totalConnections}>
-                    <div></div>
-                  </NotificationBadge>
-                )}
               </motion.div>
             </div>
           </motion.div>
         </div>
       </motion.header>
 
-      {/* Main Content */}
-      <div className="relative z-10 container mx-auto px-6 py-12">
+      {/* Main Content - Large Start VELOing Icon */}
+      <div className="relative z-10 flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-6">
         <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.2 }}
-          className="text-center mb-12"
+          initial={{ scale: 0, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.3, type: "spring", stiffness: 200 }}
+          className="text-center"
         >
-          <motion.h2 
-            className="text-5xl md:text-7xl font-black text-white mb-6"
-            animate={{ 
-              textShadow: [
-                '0 0 20px rgba(16, 185, 129, 0.5)',
-                '0 0 40px rgba(59, 130, 246, 0.5)',
-                '0 0 20px rgba(139, 92, 246, 0.5)',
-                '0 0 20px rgba(16, 185, 129, 0.5)',
-              ]
-            }}
-            transition={{ duration: 4, repeat: Infinity }}
+          {/* Large VELO Icon */}
+          <motion.div
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={startQuickVELO}
+            className="cursor-pointer mb-8"
           >
-            Ready to{' '}
+            <motion.div
+              animate={{ 
+                scale: [1, 1.05, 1],
+                boxShadow: [
+                  '0 0 60px rgba(16, 185, 129, 0.4)',
+                  '0 0 80px rgba(59, 130, 246, 0.4)',
+                  '0 0 60px rgba(139, 92, 246, 0.4)',
+                  '0 0 60px rgba(16, 185, 129, 0.4)',
+                ]
+              }}
+              transition={{ duration: 4, repeat: Infinity }}
+              className="w-72 h-72 md:w-80 md:h-80 bg-gradient-to-br from-emerald-400 via-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-2xl relative"
+            >
+              <motion.div
+                animate={{ scale: [0.9, 1, 0.9] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className="absolute inset-8 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm"
+              >
+                <Video className="h-32 w-32 md:h-40 md:w-40 text-white" />
+              </motion.div>
+              <div className="absolute -top-4 -right-4 w-8 h-8 bg-gradient-to-r from-yellow-400 to-orange-500 rounded-full animate-pulse" />
+            </motion.div>
+          </motion.div>
+
+          {/* Title */}
+          <motion.h1 
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.5 }}
+            className="text-6xl md:text-8xl font-black text-white mb-6"
+          >
+            Start{' '}
             <motion.span
               animate={{ 
                 color: [
@@ -624,232 +794,47 @@ function AppContent() {
               transition={{ duration: 3, repeat: Infinity }}
               className="font-black"
             >
-              VELO
+              VELOing
             </motion.span>
-            ?
-          </motion.h2>
+          </motion.h1>
+
+          {/* Subtitle */}
           <motion.p 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            className={`text-2xl max-w-3xl mx-auto font-medium ${
+            transition={{ delay: 0.7 }}
+            className={`text-2xl md:text-3xl max-w-3xl mx-auto font-medium mb-12 ${
               darkMode ? 'text-gray-300' : 'text-gray-300'
             }`}
           >
-            <Heart className="inline h-6 w-6 text-red-500 mx-2" />
-            Fast, Friendly, and Fun video conversations with your college peers
-            <Star className="inline h-6 w-6 text-yellow-500 mx-2" />
-          </motion.p>
-        </motion.div>
-
-        {/* UPDATED: Main 3 Cards - Quick VELO, Group Rooms, NGL Mode */}
-        <div className="grid md:grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto mb-16">
-          {/* Quick VELO Card */}
-          <motion.div
-            initial={{ x: -50, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ delay: 0.4 }}
-            whileHover={{ 
-              scale: 1.05, 
-              rotateY: 5,
-              boxShadow: "0 25px 50px rgba(16, 185, 129, 0.3)"
-            }}
-            className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
-              darkMode 
-                ? 'bg-gray-800/30 border-gray-600/30' 
-                : 'bg-white/15 border-white/30'
-            }`}
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <motion.div
-                  animate={{ rotate: [0, 15, 0] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                >
-                  <Video className="h-16 w-16 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
-                </motion.div>
-                <motion.div
-                  animate={{ scale: [1, 1.3, 1], opacity: [1, 0.5, 1] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                  className="w-4 h-4 bg-green-500 rounded-full shadow-lg"
-                />
-              </div>
-              <h3 className="text-3xl font-black text-white mb-4">Quick VELO</h3>
-              <p className={`mb-6 text-lg ${
-                darkMode ? 'text-gray-300' : 'text-gray-300'
-              }`}>
-                Jump into instant video chats with amazing people
-              </p>
-              <motion.button
-                onClick={startQuickVELO}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-full py-4 bg-gradient-to-r from-emerald-500 to-blue-600 text-white rounded-xl font-bold text-lg hover:from-emerald-600 hover:to-blue-700 transition-all shadow-lg"
-              >
-                🚀 Start VELOing
-              </motion.button>
-            </div>
-          </motion.div>
-
-          {/* Group Rooms Card */}
-          <motion.div
-            initial={{ x: 0, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ delay: 0.6 }}
-            whileHover={{ 
-              scale: 1.05, 
-              rotateY: -5,
-              boxShadow: "0 25px 50px rgba(59, 130, 246, 0.3)"
-            }}
-            className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
-              darkMode 
-                ? 'bg-gray-800/30 border-gray-600/30' 
-                : 'bg-white/15 border-white/30'
-            }`}
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <motion.div
-                  animate={{ rotate: [0, -15, 0] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                >
-                  <Users className="h-16 w-16 text-blue-400 group-hover:text-blue-300 transition-colors" />
-                </motion.div>
-                <motion.div
-                  animate={{ 
-                    rotate: [0, 180, 360],
-                    scale: [1, 1.2, 1]
-                  }}
-                  transition={{ duration: 3, repeat: Infinity }}
-                >
-                  <Sparkles className="h-8 w-8 text-yellow-400" />
-                </motion.div>
-              </div>
-              <h3 className="text-3xl font-black text-white mb-4">Group Rooms</h3>
-              <p className={`mb-6 text-lg ${
-                darkMode ? 'text-gray-300' : 'text-gray-300'
-              }`}>
-                Join topic-based rooms with multiple people
-              </p>
-              <motion.button
-                onClick={() => setCurrentFeature('grouprooms')}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-full py-4 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-bold text-lg hover:from-blue-600 hover:to-purple-700 transition-all shadow-lg"
-              >
-                🏛️ Explore Groups
-              </motion.button>
-            </div>
-          </motion.div>
-
-          {/* NEW: NGL Mode Card (Moved from bottom to top) */}
-          <motion.div
-            initial={{ x: 50, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ delay: 0.8 }}
-            whileHover={{ 
-              scale: 1.05, 
-              rotateY: 5,
-              boxShadow: "0 25px 50px rgba(236, 72, 153, 0.3)"
-            }}
-            className={`backdrop-blur-lg rounded-3xl p-8 border cursor-pointer group relative overflow-hidden transition-colors ${
-              darkMode 
-                ? 'bg-gray-800/30 border-gray-600/30' 
-                : 'bg-white/15 border-white/30'
-            }`}
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-pink-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <motion.div
-                  animate={{ rotate: [0, -10, 0] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                >
-                  <MessageCircle className="h-16 w-16 text-pink-400 group-hover:text-pink-300 transition-colors" />
-                </motion.div>
-                <motion.div
-                  animate={{ 
-                    scale: [1, 1.3, 1],
-                    opacity: [1, 0.7, 1]
-                  }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                >
-                  <Heart className="h-8 w-8 text-red-400" />
-                </motion.div>
-              </div>
-              <h3 className="text-3xl font-black text-white mb-4">NGL Mode</h3>
-              <p className={`mb-6 text-lg ${
-                darkMode ? 'text-gray-300' : 'text-gray-300'
-              }`}>
-                Send and receive anonymous questions & messages
-              </p>
-              <motion.button
-                onClick={() => setCurrentFeature('ngl')}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-full py-4 bg-gradient-to-r from-pink-500 to-rose-600 text-white rounded-xl font-bold text-lg hover:from-pink-600 hover:to-rose-700 transition-all shadow-lg"
-              >
-                💬 Ask Anonymously
-              </motion.button>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* UPDATED: Single Private Rooms Feature (Removed other 3 features) */}
-        <motion.div
-          initial={{ y: 50, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.8 }}
-          className="max-w-2xl mx-auto"
-        >
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.8 }}
-            whileHover={{ scale: 1.05, y: -5 }}
-            onClick={showRoomOptions}
-            className={`text-center p-8 backdrop-blur-sm rounded-3xl border transition-all cursor-pointer ${
-              darkMode 
-                ? 'bg-gray-800/30 border-gray-600/30 hover:border-gray-500/40' 
-                : 'bg-white/10 border-white/20 hover:border-white/40'
-            }`}
-          >
-            <motion.div
-              whileHover={{ rotate: 360 }}
-              transition={{ duration: 0.5 }}
-              className="w-20 h-20 bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg"
-            >
-              <Globe className="h-10 w-10 text-white" />
-            </motion.div>
-            <h4 className="text-white font-bold text-2xl mb-4">Private Rooms</h4>
-            <p className={`text-lg leading-relaxed ${
-              darkMode ? 'text-gray-400' : 'text-gray-400'
-            }`}>
-              Create private rooms and invite friends for group video fun
-            </p>
-          </motion.div>
-        </motion.div>
-
-        {/* Footer CTA */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.2 }}
-          className="text-center mt-16"
-        >
-          <motion.p 
-            animate={{ 
-              color: ['#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#10B981']
-            }}
-            transition={{ duration: 4, repeat: Infinity }}
-            className="text-xl font-bold mb-4"
-          >
-            🌟 Welcome to the future of college connections! 🌟
+            Jump into instant video chats with amazing people
           </motion.p>
         </motion.div>
       </div>
+
+      {/* Bottom More Options Button */}
+      <motion.div
+        initial={{ y: 50, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ delay: 0.9 }}
+        className="absolute bottom-8 left-0 right-0 flex justify-center"
+      >
+        <motion.button
+          onClick={() => setCurrentPage('options')}
+          whileHover={{ scale: 1.05, y: -5 }}
+          whileTap={{ scale: 0.95 }}
+          className={`px-12 py-4 backdrop-blur-lg rounded-full border transition-all text-xl font-bold ${
+            darkMode 
+              ? 'bg-gray-800/50 border-gray-600/30 text-white hover:border-gray-500/40' 
+              : 'bg-white/10 border-white/20 text-white hover:border-white/40'
+          }`}
+        >
+          <div className="flex items-center space-x-3">
+            <MoreHorizontal className="h-6 w-6" />
+            <span>More Options</span>
+          </div>
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

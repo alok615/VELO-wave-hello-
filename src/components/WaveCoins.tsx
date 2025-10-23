@@ -42,7 +42,7 @@ interface StoreItem {
   icon: string;
 }
 
-const API_BASE = 'https://velo-signaling-server.onrender.com/api';
+const API_BASE = 'http://localhost:3005/api';
 
 const EARNING_ACTIVITIES = [
   { id: 'create_room', name: 'Create Group Room', reward: 25, icon: '🏠' },
